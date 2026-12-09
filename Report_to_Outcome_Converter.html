@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Report → Outcome CSV Converter</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#fff; --ink:#1c2430; --muted:#6b7686; --line:#e2e7ee;
+    --accent:#1f6feb; --accent-ink:#fff; --ok:#1a7f4b; --ok-bg:#e8f6ee;
+    --warn:#9a6700; --warn-bg:#fff6dd; --err:#b42318; --err-bg:#fdecea;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+  header{background:#0f1b2d;color:#fff;padding:18px 28px}
+  header h1{margin:0;font-size:19px;font-weight:600}
+  header p{margin:4px 0 0;color:#a9b6c8;font-size:13px}
+  main{max-width:1280px;margin:0 auto;padding:22px 28px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-bottom:18px}
+  .card h2{margin:0 0 12px;font-size:15px;font-weight:600}
+  .drop{border:2px dashed #b8c4d4;border-radius:10px;padding:30px;text-align:center;cursor:pointer;transition:.15s;background:#fafbfd}
+  .drop:hover,.drop.over{border-color:var(--accent);background:#eef4ff}
+  .drop strong{display:block;font-size:15px;margin-bottom:4px}
+  .drop span{color:var(--muted);font-size:13px}
+  .file-name{margin-top:10px;font-weight:600;color:var(--ok)}
+  .lookups{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .lk{border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+  .lk .t{font-weight:600}
+  .lk .s{color:var(--muted);font-size:12px;margin:3px 0 10px}
+  .lk .row{display:flex;gap:6px;flex-wrap:wrap}
+  button,.btn{font:inherit;border:1px solid var(--line);background:#fff;border-radius:6px;padding:6px 12px;cursor:pointer;color:var(--ink)}
+  button:hover{border-color:#a8b4c4}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);padding:9px 18px;font-weight:600}
+  button.primary:disabled{opacity:.45;cursor:not-allowed}
+  .small{font-size:12px;padding:4px 9px}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .stat{background:#f6f8fb;border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-width:130px}
+  .stat .v{font-size:18px;font-weight:700}
+  .stat .l{color:var(--muted);font-size:12px}
+  .msgs{margin:0 0 14px;padding:0;list-style:none}
+  .msgs li{padding:8px 12px;border-radius:6px;margin-bottom:6px;font-size:13px}
+  .msgs .warn{background:var(--warn-bg);color:var(--warn)}
+  .msgs .err{background:var(--err-bg);color:var(--err)}
+  .msgs .ok{background:var(--ok-bg);color:var(--ok)}
+  .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .tablewrap{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:8px}
+  table{border-collapse:collapse;font-size:12px;white-space:nowrap}
+  th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left}
+  th{background:#f0f3f7;position:sticky;top:0;font-weight:600;z-index:1}
+  td.miss{background:var(--err-bg)}
+  tr:hover td{background:#f8fafc}
+  tr:hover td.miss{background:#fbdcd8}
+  .hidden{display:none}
+  label.chk{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+  @media(max-width:860px){.lookups{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Report → Outcome CSV Converter</h1>
+  <p>Upload the three lookup tables once (they stay saved in this browser), then upload the time report to get the Outcome CSV.</p>
+</header>
+<main>
+
+  <div class="card">
+    <h2>1. Lookup tables</h2><p style="margin:-6px 0 12px;color:var(--muted);font-size:13px">Saved in this browser until you upload a new version. Each file needs 2 columns: key, value (first row = headers).</p>
+    <div class="lookups">
+      <div class="lk">
+        <div class="t">Agency IDs</div>
+        <div class="s" id="lk-agency-s"></div>
+        <div class="row">
+          <button class="small" data-up="agency">Upload</button>
+          <button class="small" data-view="agency">View</button>
+        </div>
+      </div>
+      <div class="lk">
+        <div class="t">Team IDs</div>
+        <div class="s" id="lk-team-s"></div>
+        <div class="row">
+          <button class="small" data-up="team">Upload</button>
+          <button class="small" data-view="team">View</button>
+        </div>
+      </div>
+      <div class="lk">
+        <div class="t">Ratesheet (G-Code → bill rate)</div>
+        <div class="s" id="lk-rate-s"></div>
+        <div class="row">
+          <button class="small" data-up="rate">Upload</button>
+          <button class="small" data-view="rate">View</button>
+        </div>
+      </div>
+    </div>
+    <input type="file" id="lkInput" accept=".csv,text/csv" class="hidden">
+    <div id="lkView" class="hidden" style="margin-top:14px"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. Upload report</h2>
+    <div class="drop" id="drop">
+      <strong>Drop the report CSV here or click to browse</strong>
+      <span>Expected columns include Date, Team, Username, Agency, Contract, Activity ID, Activity description, Memo, Total hours, Total charges, G-Code</span>
+      <div class="file-name" id="fileName"></div>
+    </div>
+    <input type="file" id="fileInput" accept=".csv,text/csv" class="hidden">
+  </div>
+
+  <div class="card hidden" id="resultCard">
+    <h2>3. Result</h2>
+    <div class="stats" id="stats"></div>
+    <ul class="msgs" id="msgs"></ul>
+    <div class="toolbar">
+      <label class="chk"><input type="checkbox" id="onlyIssues"> Show only rows with missing lookups</label>
+      <button class="primary" id="dlBtn">Download Outcome CSV</button>
+    </div>
+    <div class="tablewrap"><table id="preview"></table></div>
+  </div>
+
+</main>
+
+<script>
+// ===== CORE START =====
+
+const OUT_HEADERS = ["task","hours","charges","team_name","assignment_name","memo","jira_issue","vendor",
+  "worked_on_timestamp_micros","stored_on_timestamp_micros","task_description","agency_id","provider_id",
+  "team_id","company_name","task_id","bill_rate"];
+
+// Robust CSV parser (quotes, escaped quotes, CRLF, newlines in quotes, BOM)
+function parseCSV(text){
+  if(text.charCodeAt(0)===0xFEFF) text=text.slice(1);
+  const rows=[]; let row=[], f="", q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){f+='"';i++;} else q=false; }
+      else f+=c;
+    } else {
+      if(c==='"') q=true;
+      else if(c===','){ row.push(f); f=""; }
+      else if(c==='\n'){ row.push(f); rows.push(row); row=[]; f=""; }
+      else if(c==='\r'){ /* skip */ }
+      else f+=c;
+    }
+  }
+  if(f!=="" || row.length){ row.push(f); rows.push(row); }
+  return rows.filter(r=>r.some(v=>v.trim()!==""));
+}
+
+function csvCell(v){
+  v = v==null ? "" : String(v);
+  return /[",\r\n]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v;
+}
+function toCSV(headers, rows){
+  return [headers.map(csvCell).join(",")].concat(rows.map(r=>headers.map(h=>csvCell(r[h])).join(","))).join("\r\n")+"\r\n";
+}
+
+const norm = s => String(s==null?"":s).trim().toLowerCase();
+
+// Lookup CSV (2 columns: key, value) -> Map with normalized keys
+function lookupFromRows(rows){
+  const m=new Map();
+  rows.slice(1).forEach(r=>{ if(r.length>=2 && r[0].trim()!=="") m.set(norm(r[0]), r[1].trim()); });
+  return m;
+}
+function cleanRate(v){ return String(v).replace(/[$,\s]/g,""); }
+
+// Date "M/D/YYYY" (also accepts YYYY-MM-DD) -> micros since epoch, UTC midnight
+function dateToMicros(s){
+  s=String(s||"").trim(); let y,m,d,mt;
+  if((mt=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/))){ m=+mt[1]; d=+mt[2]; y=+mt[3]; }
+  else if((mt=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))){ y=+mt[1]; m=+mt[2]; d=+mt[3]; }
+  else return "";
+  return String(BigInt(Date.UTC(y,m-1,d))*1000n);
+}
+
+const REQUIRED = ["Date","Team","Username","Agency","Contract","Activity ID","Activity description","Memo","Total hours","Total charges","G-Code"];
+
+function convert(reportText, lk){
+  const rows=parseCSV(reportText);
+  if(!rows.length) throw new Error("The file is empty.");
+  const hdr=rows[0].map(h=>h.trim());
+  const idx={}; hdr.forEach((h,i)=>{ if(!(h in idx)) idx[h]=i; });
+  const missingCols=REQUIRED.filter(c=>!(c in idx));
+  if(missingCols.length) throw new Error("Report is missing column(s): "+missingCols.join(", "));
+  const g=(r,c)=> (r[idx[c]]??"").trim();
+  const g_raw=(r,c)=> (r[idx[c]]??"");
+
+  const out=[], issues={agency:new Map(), team:new Map(), rate:new Map(), date:0};
+  rows.slice(1).forEach((r,i)=>{
+    const actId=g(r,"Activity ID"), actDesc=g(r,"Activity description");
+    const agency=g(r,"Agency"), team=g(r,"Team"), gcode=g(r,"G-Code");
+    const dateStr=g(r,"Date");
+    const ms=dateToMicros(dateStr);
+    const ts=ms ? new Date(Number(BigInt(ms)/1000n)).toISOString().slice(0,10) : "";
+    if(!ts) issues.date++;
+    const miss=[];
+    let agencyId="";
+    if(agency!==""){ agencyId=lk.agency.get(norm(agency))||""; if(!agencyId){ miss.push("agency_id"); issues.agency.set(agency,(issues.agency.get(agency)||0)+1);} }
+    let teamId="";
+    if(team!==""){ teamId=lk.team.get(norm(team))||""; }
+    if(!teamId){ miss.push("team_id"); issues.team.set(team||"(blank)",(issues.team.get(team||"(blank)")||0)+1); }
+    let rate="";
+    if(gcode!==""){ rate=lk.rate.has(norm(gcode))? cleanRate(lk.rate.get(norm(gcode))) : ""; }
+    if(rate===""){ miss.push("bill_rate"); issues.rate.set(gcode||"(blank)",(issues.rate.get(gcode||"(blank)")||0)+1); }
+    if(!ts) miss.push("worked_on_timestamp_micros","stored_on_timestamp_micros");
+
+    out.push({
+      task: actId+":"+actDesc,
+      hours: g(r,"Total hours"),
+      charges: g(r,"Total charges"),
+      team_name: team,
+      assignment_name: g(r,"Contract"),
+      memo: g_raw(r,"Memo"),
+      jira_issue: "",
+      vendor: "Upwork",
+      worked_on_timestamp_micros: ts,
+      stored_on_timestamp_micros: ts,
+      task_description: actDesc,
+      agency_id: agencyId,
+      provider_id: g(r,"Username"),
+      team_id: teamId,
+      company_name: "",
+      task_id: actId,
+      bill_rate: rate,
+      _miss: miss
+    });
+  });
+  return {rows:out, issues, dates:[...new Set(rows.slice(1).map(r=>g(r,"Date")))]};
+}
+// ===== CORE END =====
+
+// ---------- UI ----------
+const LS_KEY="outcomeConverter.lookups.v1";
+const LABELS={agency:"Agency IDs",team:"Team IDs",rate:"Ratesheet"};
+let custom={};
+try{ custom=JSON.parse(localStorage.getItem(LS_KEY)||"{}"); }catch(e){ custom={}; }
+
+function missingLookups(){ return ["agency","team","rate"].filter(k=>!custom[k]); }
+function getLookups(){
+  const o={};
+  ["agency","team","rate"].forEach(k=>{ o[k]=lookupFromRows(custom[k].rows); });
+  return o;
+}
+function renderLookupStatus(){
+  ["agency","team","rate"].forEach(k=>{
+    const el=document.getElementById("lk-"+k+"-s");
+    const vb=document.querySelector(`[data-view="${k}"]`);
+    const ub=document.querySelector(`[data-up="${k}"]`);
+    if(custom[k]){
+      el.textContent=`${custom[k].rows.length-1} entries · ${custom[k].name} (uploaded ${custom[k].date})`;
+      el.style.color=""; vb.disabled=false; ub.textContent="Upload new version";
+    } else {
+      el.textContent="Not uploaded yet"; el.style.color="var(--err)"; vb.disabled=true; ub.textContent="Upload";
+    }
+  });
+}
+
+let lastResult=null, lastReportText=null, lastFileName="";
+
+function rerun(){
+  if(lastReportText==null) return;
+  const miss=missingLookups();
+  if(miss.length){ showError("Upload the missing lookup table(s) first: "+miss.map(k=>LABELS[k]).join(", ")+"."); return; }
+  try{ lastResult=convert(lastReportText,getLookups()); renderResult(); }
+  catch(e){ showError(e.message); }
+}
+
+function showError(msg){
+  document.getElementById("resultCard").classList.remove("hidden");
+  document.getElementById("stats").innerHTML="";
+  document.getElementById("msgs").innerHTML=`<li class="err">${esc(msg)}</li>`;
+  document.getElementById("preview").innerHTML="";
+  document.getElementById("dlBtn").disabled=true;
+  lastResult=null;
+}
+
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function renderResult(){
+  const {rows,issues}=lastResult;
+  document.getElementById("resultCard").classList.remove("hidden");
+  const sum=(k)=>rows.reduce((a,r)=>a+(parseFloat(r[k])||0),0);
+  const withIssues=rows.filter(r=>r._miss.length).length;
+  document.getElementById("stats").innerHTML=`
+    <div class="stat"><div class="v">${rows.length}</div><div class="l">Rows</div></div>
+    <div class="stat"><div class="v">${sum("hours").toLocaleString(undefined,{maximumFractionDigits:2})}</div><div class="l">Total hours</div></div>
+    <div class="stat"><div class="v">${sum("charges").toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</div><div class="l">Total charges</div></div>
+    <div class="stat"><div class="v" style="color:${withIssues?'var(--err)':'var(--ok)'}">${withIssues}</div><div class="l">Rows with missing lookups</div></div>`;
+  const m=[];
+  const list=(map)=>[...map].map(([k,v])=>`<b>${esc(k)}</b> (${v})`).join(", ");
+  if(issues.agency.size) m.push(`<li class="warn">Agency not found in Agency IDs table: ${list(issues.agency)}</li>`);
+  if(issues.team.size) m.push(`<li class="warn">Team not found in Team IDs table: ${list(issues.team)}</li>`);
+  if(issues.rate.size) m.push(`<li class="warn">G-Code not found in Ratesheet: ${list(issues.rate)}</li>`);
+  if(issues.date) m.push(`<li class="err">${issues.date} row(s) have an unreadable Date.</li>`);
+  if(!m.length) m.push(`<li class="ok">All rows matched every lookup table.</li>`);
+  m.push(`<li class="ok" style="background:#f0f3f7;color:var(--muted)">Blank Agency (independent contractors) leaves agency_id empty by design. worked_on / stored_on use the report Date in YYYY-MM-DD format.</li>`);
+  document.getElementById("msgs").innerHTML=m.join("");
+  document.getElementById("dlBtn").disabled=false;
+  renderTable();
+}
+
+function renderTable(){
+  const only=document.getElementById("onlyIssues").checked;
+  let rows=lastResult.rows; if(only) rows=rows.filter(r=>r._miss.length);
+  const LIMIT=500, shown=rows.slice(0,LIMIT);
+  let h="<thead><tr><th>#</th>"+OUT_HEADERS.map(x=>`<th>${x}</th>`).join("")+"</tr></thead><tbody>";
+  shown.forEach((r,i)=>{
+    h+=`<tr><td>${i+1}</td>`+OUT_HEADERS.map(c=>`<td class="${r._miss.includes(c)?'miss':''}">${esc(r[c])}</td>`).join("")+"</tr>";
+  });
+  h+="</tbody>";
+  if(rows.length>LIMIT) h+=`<caption style="caption-side:bottom;padding:8px;color:var(--muted)">Preview shows first ${LIMIT} of ${rows.length} rows. The download contains all rows.</caption>`;
+  document.getElementById("preview").innerHTML=h;
+}
+
+function outFileName(){
+  const ds=lastResult.dates.map(d=>{const t=dateToMicros(d);return t?Number(BigInt(t)/1000n):null;}).filter(x=>x!=null).sort((a,b)=>a-b);
+  const f=t=>new Date(t).toISOString().slice(0,10);
+  if(!ds.length) return "outcome.csv";
+  return ds[0]===ds[ds.length-1] ? `outcome_${f(ds[0])}.csv` : `outcome_${f(ds[0])}_to_${f(ds[ds.length-1])}.csv`;
+}
+
+document.getElementById("dlBtn").onclick=()=>{
+  if(!lastResult) return;
+  const blob=new Blob([toCSV(OUT_HEADERS,lastResult.rows)],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=outFileName();
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+document.getElementById("onlyIssues").onchange=renderTable;
+
+// Report upload
+const drop=document.getElementById("drop"), fi=document.getElementById("fileInput");
+drop.onclick=()=>fi.click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add("over");};
+drop.ondragleave=()=>drop.classList.remove("over");
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove("over"); if(e.dataTransfer.files[0]) loadReport(e.dataTransfer.files[0]);};
+fi.onchange=()=>{ if(fi.files[0]) loadReport(fi.files[0]); fi.value=""; };
+function loadReport(file){
+  const rd=new FileReader();
+  rd.onload=()=>{ lastReportText=rd.result; lastFileName=file.name; document.getElementById("fileName").textContent="Loaded: "+file.name; rerun(); };
+  rd.readAsText(file);
+}
+
+// Lookup uploads
+const lkInput=document.getElementById("lkInput"); let lkTarget=null;
+document.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{lkTarget=b.dataset.up;lkInput.click();});
+lkInput.onchange=()=>{
+  const file=lkInput.files[0]; lkInput.value=""; if(!file) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const rows=parseCSV(rd.result);
+    if(rows.length<2 || rows[0].length<2){ alertBox(`${LABELS[lkTarget]}: the file needs at least 2 columns and one data row.`); return; }
+    custom[lkTarget]={name:file.name,date:new Date().toLocaleDateString(),rows:rows.map(r=>r.slice(0,2))};
+    try{ localStorage.setItem(LS_KEY,JSON.stringify(custom)); }
+    catch(e){ alertBox("Could not save the table in this browser's storage. It will work until the page is closed."); }
+    renderLookupStatus(); if(viewing===null) closeView(); rerun();
+  };
+  rd.readAsText(file);
+};
+let viewing=null;
+function closeView(){ viewing=null; document.getElementById("lkView").classList.add("hidden"); }
+document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{
+  const k=b.dataset.view; const v=document.getElementById("lkView");
+  if(viewing===k){ closeView(); return; }
+  viewing=k;
+  if(!custom[k]) return;
+  const rows=custom[k].rows;
+  v.innerHTML=`<div class="tablewrap" style="max-height:300px"><table><thead><tr>${rows[0].map(x=>`<th>${esc(x)}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map(r=>`<tr>${r.map(x=>`<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  v.classList.remove("hidden");
+});
+function alertBox(msg){ const v=document.getElementById("lkView"); v.innerHTML=`<ul class="msgs"><li class="err">${esc(msg)}</li></ul>`; v.classList.remove("hidden"); viewing=null; }
+
+renderLookupStatus();
+</script>
+</body>
+</html>
