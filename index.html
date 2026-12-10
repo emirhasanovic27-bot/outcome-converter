@@ -206,7 +206,7 @@ function convert(reportText, lk){
     out.push({
       task: actId+": "+actDesc,
       hours: g(r,"Total hours"),
-      charges: (rate!=="" && g(r,"Total hours")!=="" && !isNaN(parseFloat(g(r,"Total hours")))) ? (Math.round(parseFloat(g(r,"Total hours"))*parseFloat(rate)*100+Number.EPSILON*100)/100).toFixed(2) : "",
+      charges: (rate!=="" && g(r,"Total hours")!=="" && !isNaN(parseFloat(g(r,"Total hours")))) ? String(parseFloat((parseFloat(g(r,"Total hours"))*parseFloat(rate)).toFixed(6))) : "",
       team_name: team,
       assignment_name: g(r,"Contract"),
       memo: g_raw(r,"Memo"),
@@ -292,7 +292,7 @@ function renderResult(){
   if(issues.rate.size) m.push(`<li class="warn">G-Code not found in Ratesheet: ${list(issues.rate)}</li>`);
   if(issues.date) m.push(`<li class="err">${issues.date} row(s) have an unreadable Date.</li>`);
   if(!m.length) m.push(`<li class="ok">All rows matched every lookup table.</li>`);
-  m.push(`<li class="ok" style="background:#f0f3f7;color:var(--muted)">Blank Agency (independent contractors) leaves agency_id empty by design. charges = hours × bill_rate, rounded to 2 decimals. worked_on / stored_on use the report Date in YYYY-MM-DD format.</li>`);
+  m.push(`<li class="ok" style="background:#f0f3f7;color:var(--muted)">Blank Agency (independent contractors) leaves agency_id empty by design. charges = hours × bill_rate, up to 6 decimals like the hours column. worked_on / stored_on use the report Date in YYYY-MM-DD format.</li>`);
   document.getElementById("msgs").innerHTML=m.join("");
   document.getElementById("dlBtn").disabled=false;
   renderTable();
