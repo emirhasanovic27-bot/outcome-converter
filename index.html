@@ -98,7 +98,7 @@
     <h2>2. Upload report</h2>
     <div class="drop" id="drop">
       <strong>Drop the report CSV here or click to browse</strong>
-      <span>Expected columns include Date, Team, Username, Agency, Contract, Activity ID, Activity description, Memo, Total hours, Total charges, G-Code</span>
+      <span>Expected columns include Date, Team, Username, Agency, Contract, Activity ID, Activity description, Memo, Total hours, G-Code</span>
       <div class="file-name" id="fileName"></div>
     </div>
     <input type="file" id="fileInput" accept=".csv,text/csv" class="hidden">
@@ -172,7 +172,7 @@ function dateToMicros(s){
   return String(BigInt(Date.UTC(y,m-1,d))*1000n);
 }
 
-const REQUIRED = ["Date","Team","Username","Agency","Contract","Activity ID","Activity description","Memo","Total hours","Total charges","G-Code"];
+const REQUIRED = ["Date","Team","Username","Agency","Contract","Activity ID","Activity description","Memo","Total hours","G-Code"];
 
 function convert(reportText, lk){
   const rows=parseCSV(reportText);
@@ -200,13 +200,13 @@ function convert(reportText, lk){
     if(!teamId){ miss.push("team_id"); issues.team.set(team||"(blank)",(issues.team.get(team||"(blank)")||0)+1); }
     let rate="";
     if(gcode!==""){ rate=lk.rate.has(norm(gcode))? cleanRate(lk.rate.get(norm(gcode))) : ""; }
-    if(rate===""){ miss.push("bill_rate"); issues.rate.set(gcode||"(blank)",(issues.rate.get(gcode||"(blank)")||0)+1); }
+    if(rate===""){ miss.push("bill_rate","charges"); issues.rate.set(gcode||"(blank)",(issues.rate.get(gcode||"(blank)")||0)+1); }
     if(!ts) miss.push("worked_on_timestamp_micros","stored_on_timestamp_micros");
 
     out.push({
-      task: actId+":"+actDesc,
+      task: actId+": "+actDesc,
       hours: g(r,"Total hours"),
-      charges: g(r,"Total charges"),
+      charges: (rate!=="" && g(r,"Total hours")!=="" && !isNaN(parseFloat(g(r,"Total hours")))) ? (Math.round(parseFloat(g(r,"Total hours"))*parseFloat(rate)*100+Number.EPSILON*100)/100).toFixed(2) : "",
       team_name: team,
       assignment_name: g(r,"Contract"),
       memo: g_raw(r,"Memo"),
@@ -292,7 +292,7 @@ function renderResult(){
   if(issues.rate.size) m.push(`<li class="warn">G-Code not found in Ratesheet: ${list(issues.rate)}</li>`);
   if(issues.date) m.push(`<li class="err">${issues.date} row(s) have an unreadable Date.</li>`);
   if(!m.length) m.push(`<li class="ok">All rows matched every lookup table.</li>`);
-  m.push(`<li class="ok" style="background:#f0f3f7;color:var(--muted)">Blank Agency (independent contractors) leaves agency_id empty by design. worked_on / stored_on use the report Date in YYYY-MM-DD format.</li>`);
+  m.push(`<li class="ok" style="background:#f0f3f7;color:var(--muted)">Blank Agency (independent contractors) leaves agency_id empty by design. charges = hours × bill_rate, rounded to 2 decimals. worked_on / stored_on use the report Date in YYYY-MM-DD format.</li>`);
   document.getElementById("msgs").innerHTML=m.join("");
   document.getElementById("dlBtn").disabled=false;
   renderTable();
